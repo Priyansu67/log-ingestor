@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LogStream</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0a0a0f;
+        --panel: #10121a;
+        --panel-2: #141826;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --accent: #00d4ff;
+        --accent-2: #f59e0b;
+        --ok: #22c55e;
+        --error: #ef4444;
+        --warn: #f59e0b;
+        --info: #00d4ff;
+        --debug: #a855f7;
+        --trace: #6b7280;
+        --fatal: #dc2626;
+      }
+      * { box-sizing: border-box; transition: all .15s ease; }
+      body {
+        margin: 0; background: var(--bg); color: var(--text);
+        font-family: "IBM Plex Mono", monospace; height: 100vh; overflow: hidden;
+      }
+      .app { display: flex; height: 100vh; }
+      .sidebar {
+        width: 280px; padding: 16px; background: #0d1018; border-right: 1px solid #1f2937;
+        overflow-y: auto;
+      }
+      .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+      .main-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      .topbar {
+        display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+        gap: 12px; padding: 14px 18px; border-bottom: 1px solid #1f2937; background: #090b11;
+      }
+      .logo { font-family: "Syne", sans-serif; font-weight: 800; color: var(--accent); font-size: 1.25rem; }
+      .stats-inline { justify-self: center; color: var(--muted); font-size: .85rem; display: flex; gap: 16px; }
+      .auth-area { justify-self: end; display: flex; align-items: center; gap: 8px; }
+      .role-badge { padding: 2px 8px; border-radius: 999px; font-size: .75rem; background: #1f2937; }
+      .filters h3 { font-family: "Syne", sans-serif; margin: 8px 0 16px; }
+      .field { margin-bottom: 10px; }
+      .field label { display: block; font-size: .8rem; margin-bottom: 4px; color: var(--muted); }
+      .field input, .field select {
+        width: 100%; border: 1px solid #334155; background: var(--panel);
+        color: var(--text); padding: 8px 10px; border-radius: 8px; outline: none;
+      }
+      .field input:focus, .field select:focus { border-color: var(--accent); }
+      .btn {
+        border: 1px solid #334155; background: var(--panel); color: var(--text); padding: 8px 12px;
+        border-radius: 8px; cursor: pointer; font-family: inherit;
+      }
+      .btn:active { transform: scale(.98); }
+      .btn-primary { background: var(--accent); color: #00111a; border-color: var(--accent); font-weight: 700; width: 100%; }
+      .btn-ghost { width: 100%; margin-top: 8px; }
+      .btn-narrow { width: auto; }
+      .upload-hint { color: var(--muted); font-size: .78rem; margin-top: 8px; line-height: 1.4; }
+      #uploadStatus { min-height: 22px; margin-top: 8px; font-size: .85rem; }
+      .toggle-wrap { display: flex; justify-content: space-between; align-items: center; }
+      .stats-grid {
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 12px 16px;
+      }
+      .card { background: var(--panel); border: 1px solid #1f2937; border-radius: 10px; padding: 10px; }
+      .card .k { color: var(--muted); font-size: .75rem; }
+      .card .v { margin-top: 4px; font-size: 1.05rem; font-weight: 500; }
+      .table-wrap { flex: 1; padding: 0 16px 12px; overflow: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+      th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #1f2937; }
+      tr:nth-child(even) { background: rgba(255,255,255,.01); }
+      tr:hover { background: rgba(0,212,255,.08); }
+      th button { background: none; border: none; color: var(--text); font: inherit; cursor: pointer; padding: 0; }
+      .badge { display: inline-block; border-radius: 999px; padding: 2px 8px; font-weight: 700; font-size: .72rem; text-transform: uppercase; }
+      .error { background: rgba(239,68,68,.2); color: var(--error); }
+      .warn { background: rgba(245,158,11,.2); color: var(--warn); }
+      .info { background: rgba(0,212,255,.2); color: var(--info); }
+      .debug { background: rgba(168,85,247,.2); color: var(--debug); }
+      .trace { background: rgba(107,114,128,.25); color: var(--trace); }
+      .fatal { background: rgba(220,38,38,.25); color: var(--fatal); font-weight: 800; }
+      .truncate { max-width: 550px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pagination { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px 16px; color: var(--muted); }
+      .pages { display: flex; gap: 6px; }
+      .pages .btn { padding: 6px 10px; }
+      .modal {
+        position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center;
+        animation: fadeIn .2s ease;
+      }
+      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+      .modal-content {
+        width: min(760px, 92vw); max-height: 86vh; overflow: auto; background: #0e1320;
+        border: 1px solid #334155; border-radius: 12px; padding: 14px;
+        transform: scale(.98); animation: pop .2s ease forwards;
+      }
+      @keyframes pop { to { transform: scale(1); } }
+      pre { white-space: pre-wrap; font-size: .8rem; color: #d1d5db; }
+      .json-key { color: #60a5fa; } .json-string { color: #86efac; } .json-number { color: #fca5a5; }
+      .hamburger { display: none; }
+      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      ::-webkit-scrollbar-track { background: #0b0f17; }
+      ::-webkit-scrollbar-thumb { background: #036f84; border-radius: 999px; }
+      ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+      @media (max-width: 768px) {
+        .sidebar { position: fixed; inset: 0 auto 0 0; transform: translateX(-100%); z-index: 30; height: 100vh; }
+        .sidebar.open { transform: translateX(0); }
+        .hamburger { display: inline-block; }
+        .topbar { grid-template-columns: auto 1fr auto; }
+        .stats-inline { justify-self: start; }
+        .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar" id="sidebar">
+        <div class="filters">
+          <h3>Filters</h3>
+          <div class="field"><label>Search (full-text, fuzzy)</label><input id="q" placeholder="e.g. Failed to connect…" /></div>
+          <div class="field"><label>Message (all words must match)</label><input id="messageFilter" placeholder="Optional; AND match on message" /></div>
+          <div class="field"><label>Level</label><select id="level"><option value="">All</option><option>error</option><option>warn</option><option>info</option><option>debug</option><option>trace</option><option>fatal</option></select></div>
+          <div class="field"><label>Resource ID</label><input id="resourceId" /></div>
+          <div class="field"><label>Trace ID</label><input id="traceId" /></div>
+          <div class="field"><label>Span ID</label><input id="spanId" /></div>
+          <div class="field"><label>Commit</label><input id="commit" /></div>
+          <div class="field"><label>Parent Resource ID</label><input id="parentResourceId" /></div>
+          <div class="field"><label>From timestamp</label><input id="timestampFrom" type="datetime-local" /></div>
+          <div class="field"><label>To timestamp</label><input id="timestampTo" type="datetime-local" /></div>
+          <div class="field toggle-wrap"><label>Regex mode</label><input id="regexMode" type="checkbox" /></div>
+          <button class="btn btn-primary" id="searchBtn">Search</button>
+          <button class="btn btn-ghost" id="clearBtn">Clear All</button>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <button class="btn hamburger" id="menuBtn">☰</button>
+            <span class="logo">LogStream</span>
+          </div>
+          <div class="stats-inline">
+            <span>Total: <strong id="topTotal">0</strong></span>
+            <span>Logs/min: <strong id="topRate">0</strong></span>
+          </div>
+          <div class="auth-area" id="authArea">
+            <button class="btn" id="loginOpen">Login</button>
+          </div>
+        </header>
+        <div class="main-body">
+        <section class="stats-grid">
+          <div class="card"><div class="k">Total</div><div class="v" id="totalLogs">0</div></div>
+          <div class="card"><div class="k">Error</div><div class="v" id="errorCount">0</div></div>
+          <div class="card"><div class="k">Warn</div><div class="v" id="warnCount">0</div></div>
+          <div class="card"><div class="k">Info</div><div class="v" id="infoCount">0</div></div>
+          <div class="card"><div class="k">Debug</div><div class="v" id="debugCount">0</div></div>
+        </section>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><button data-sort="timestamp">Timestamp</button></th>
+                <th><button data-sort="level">Level</button></th>
+                <th>Message</th>
+                <th><button data-sort="resourceId">Resource ID</button></th>
+                <th><button data-sort="traceId">Trace ID</button></th>
+                <th><button data-sort="commit">Commit</button></th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="logsTbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <div id="rangeText">Showing 0-0 of 0 results</div>
+          <div class="pages" id="pages"></div>
+        </div>
+        </div>
+      </main>
+    </div>
+
+    <div class="modal" id="logModal">
+      <div class="modal-content">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="margin:0;font-family:Syne,sans-serif;">Log Detail</h3>
+          <button class="btn" id="closeLogModal">Close</button>
+        </div>
+        <pre id="logJson"></pre>
+      </div>
+    </div>
+
+    <div class="modal" id="loginModal">
+      <div class="modal-content" style="width:min(420px,92vw);">
+        <h3 style="margin-top:0;font-family:Syne,sans-serif;">Sign In</h3>
+        <div class="field"><label>Username</label><input id="loginUser" /></div>
+        <div class="field"><label>Password</label><input id="loginPass" type="password" /></div>
+        <button class="btn btn-primary" id="loginBtn">Login</button>
+        <div id="loginErr" style="color:var(--error);margin-top:8px;min-height:20px;"></div>
+        <div style="color:var(--muted);font-size:.8rem;">Hint: admin / admin123 or viewer / viewer123</div>
+      </div>
+    </div>
+
+    <div class="modal" id="uploadModal">
+      <div class="modal-content" style="width:min(520px,92vw);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="margin:0;font-family:Syne,sans-serif;">Upload logs</h3>
+          <button class="btn" type="button" id="closeUploadModal">Close</button>
+        </div>
+        <p class="upload-hint">Admin only. File must be a JSON array of log objects, <code>{ "logs": [ ... ] }</code>, or NDJSON (one JSON object per line). Same fields as <code>POST /logs</code>.</p>
+        <div class="field">
+          <label>File</label>
+          <input type="file" id="uploadFileInput" accept=".json,.jsonl,.txt,application/json" />
+        </div>
+        <button class="btn btn-primary" type="button" id="uploadSubmitBtn">Upload</button>
+        <div id="uploadStatus"></div>
+      </div>
+    </div>
+
+    <script>
+      let currentFilters = {};
+      let currentPage = 1;
+      let pageSize = 50;
+      let authToken = localStorage.getItem("authToken") || "";
+      let currentSortField = "timestamp";
+      let currentSortOrder = "desc";
+      let currentLogs = [];
+      let currentRole = "";
+      let statsIntervalId = null;
+
+      function startStatsPolling() {
+        stopStatsPolling();
+        statsIntervalId = setInterval(() => {
+          if (authToken) loadStats().catch(showError);
+        }, 8000);
+      }
+
+      function stopStatsPolling() {
+        if (statsIntervalId) clearInterval(statsIntervalId);
+        statsIntervalId = null;
+      }
+
+      function resetQueryViews() {
+        document.getElementById("logsTbody").innerHTML = "";
+        document.getElementById("pages").innerHTML = "";
+        document.getElementById("rangeText").textContent = "Showing 0-0 of 0 results";
+        ["totalLogs", "errorCount", "warnCount", "infoCount", "debugCount", "topTotal", "topRate"].forEach((id) => {
+          const n = document.getElementById(id);
+          if (n) n.textContent = id === "topRate" ? "—" : "0";
+        });
+      }
+
+      async function queryFetch(url, options = {}) {
+        const res = await fetch(url, {
+          ...options,
+          headers: { ...withAuth(), ...(options.headers || {}) }
+        });
+        if (res.status === 401 || res.status === 403) {
+          document.getElementById("loginErr").textContent = "Session expired or missing. Please sign in.";
+          logout();
+          openModal("loginModal");
+          throw new Error("Authentication required");
+        }
+        return res;
+      }
+
+      function escapeHtml(s) {
+        if (s == null) return "";
+        const d = document.createElement("div");
+        d.textContent = String(s);
+        return d.innerHTML;
+      }
+
+      function debounce(fn, ms) {
+        let t;
+        return (...args) => {
+          clearTimeout(t);
+          t = setTimeout(() => fn(...args), ms);
+        };
+      }
+
+      function formatTimestamp(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso || "";
+        const p = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+      }
+
+      function getLevelColor(level) { return (level || "trace").toLowerCase(); }
+
+      function withAuth(headers = {}) {
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        return headers;
+      }
+
+      async function login(username, password) {
+        const res = await fetch("/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        if (!res.ok) throw new Error((await res.json()).error || "Login failed");
+        const data = await res.json();
+        authToken = data.token;
+        localStorage.setItem("authToken", authToken);
+        renderAuthUI(data.username, data.role);
+      }
+
+      function logout() {
+        stopStatsPolling();
+        authToken = "";
+        localStorage.removeItem("authToken");
+        currentRole = "";
+        resetQueryViews();
+        renderAuthUI();
+      }
+
+      function renderAuthUI(username, role) {
+        const authArea = document.getElementById("authArea");
+        if (authToken && username) {
+          currentRole = role || "";
+          const uploadBtn =
+            role === "admin"
+              ? `<button class="btn btn-narrow" type="button" id="uploadOpen">Upload logs</button>`
+              : "";
+          authArea.innerHTML = `<span>${escapeHtml(username)}</span><span class="role-badge">${escapeHtml(
+            role
+          )}</span>${uploadBtn}<button class="btn btn-narrow" type="button" id="logoutBtn">Logout</button>`;
+          document.getElementById("logoutBtn").onclick = logout;
+          const uo = document.getElementById("uploadOpen");
+          if (uo)
+            uo.onclick = () => {
+              const st = document.getElementById("uploadStatus");
+              if (st) {
+                st.textContent = "";
+                st.style.color = "var(--muted)";
+              }
+              const fi = document.getElementById("uploadFileInput");
+              if (fi) fi.value = "";
+              openModal("uploadModal");
+            };
+          return;
+        }
+        currentRole = "";
+        authArea.innerHTML = `<button class="btn" id="loginOpen">Login</button>`;
+        document.getElementById("loginOpen").onclick = () => openModal("loginModal");
+      }
+
+      function parseUploadText(text) {
+        const trimmed = text.trim();
+        if (!trimmed) throw new Error("File is empty");
+        let parsed;
+        try {
+          parsed = JSON.parse(trimmed);
+        } catch (e) {
+          const lines = trimmed.split(/\r?\n/).filter((l) => l.trim());
+          const arr = [];
+          lines.forEach((line, i) => {
+            try {
+              arr.push(JSON.parse(line));
+            } catch (err) {
+              throw new Error(`Line ${i + 1}: invalid JSON`);
+            }
+          });
+          return arr;
+        }
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && Array.isArray(parsed.logs)) return parsed.logs;
+        throw new Error('Expected a JSON array or { "logs": [ ... ] }');
+      }
+
+      async function uploadLogsFromFile() {
+        const fileInput = document.getElementById("uploadFileInput");
+        const statusEl = document.getElementById("uploadStatus");
+        statusEl.textContent = "";
+        statusEl.style.color = "var(--muted)";
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          statusEl.style.color = "var(--error)";
+          statusEl.textContent = "Choose a file first.";
+          return;
+        }
+        if (!authToken || currentRole !== "admin") {
+          statusEl.style.color = "var(--error)";
+          statusEl.textContent = "You must be logged in as admin.";
+          return;
+        }
+        const text = await file.text();
+        let logs;
+        try {
+          logs = parseUploadText(text);
+        } catch (err) {
+          statusEl.style.color = "var(--error)";
+          statusEl.textContent = err.message;
+          return;
+        }
+        statusEl.textContent = "Uploading…";
+        const res = await fetch("/logs/batch", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...withAuth()
+          },
+          body: JSON.stringify({ logs })
+        });
+        if (res.status === 401 || res.status === 403) {
+          statusEl.style.color = "var(--error)";
+          statusEl.textContent = "Session expired or not admin. Sign in again.";
+          logout();
+          openModal("loginModal");
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          statusEl.style.color = "var(--error)";
+          statusEl.textContent = data.error || res.statusText || "Upload failed";
+          return;
+        }
+        statusEl.style.color = "var(--ok)";
+        let msg = `Accepted ${data.accepted} log(s).`;
+        if (data.failed) msg += ` Failed: ${data.failed}.`;
+        if (data.errors && data.errors.length) {
+          msg += ` First error: ${data.errors[0].error} (index ${data.errors[0].index}).`;
+        }
+        statusEl.textContent = msg;
+        await loadStats();
+        await search(currentPage);
+      }
+
+      function readFilters() {
+        const rawQ = document.getElementById("q").value.trim();
+        const regexMode = document.getElementById("regexMode").checked;
+        return {
+          q: regexMode ? "" : rawQ,
+          regex: regexMode ? rawQ : "",
+          message: document.getElementById("messageFilter").value.trim(),
+          level: document.getElementById("level").value,
+          resourceId: document.getElementById("resourceId").value.trim(),
+          traceId: document.getElementById("traceId").value.trim(),
+          spanId: document.getElementById("spanId").value.trim(),
+          commit: document.getElementById("commit").value.trim(),
+          parentResourceId: document.getElementById("parentResourceId").value.trim(),
+          timestampFrom: document.getElementById("timestampFrom").value ? new Date(document.getElementById("timestampFrom").value).toISOString() : "",
+          timestampTo: document.getElementById("timestampTo").value ? new Date(document.getElementById("timestampTo").value).toISOString() : ""
+        };
+      }
+
+      async function search(page = 1) {
+        if (!authToken) return;
+        currentPage = page;
+        currentFilters = readFilters();
+        const params = new URLSearchParams({ page: String(currentPage), pageSize: String(pageSize), sortField: currentSortField, sortOrder: currentSortOrder });
+        Object.entries(currentFilters).forEach(([k, v]) => { if (v) params.append(k, v); });
+        const res = await queryFetch(`/logs/search?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Search failed");
+        currentLogs = data.logs || [];
+        renderLogs(currentLogs);
+        renderPagination(data);
+        document.getElementById("topTotal").textContent = data.total || 0;
+      }
+
+      function renderLogs(logs) {
+        const tbody = document.getElementById("logsTbody");
+        tbody.innerHTML = "";
+        logs.forEach((log, idx) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${formatTimestamp(log.timestamp)}</td>
+            <td><span class="badge ${getLevelColor(log.level)}">${log.level || "-"}</span></td>
+            <td class="truncate" title="${(log.message || "").replace(/"/g, "&quot;")}">${log.message || ""}</td>
+            <td>${log.resourceId || ""}</td>
+            <td>${log.traceId || ""}</td>
+            <td>${log.commit || ""}</td>
+            <td><button class="btn" data-i="${idx}">Expand</button></td>`;
+          tr.querySelector("button").onclick = (e) => openLogDetail(logs[Number(e.target.dataset.i)]);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderPagination(meta) {
+        const pages = document.getElementById("pages");
+        pages.innerHTML = "";
+        const total = meta.total || 0;
+        const start = total ? (meta.page - 1) * meta.pageSize + 1 : 0;
+        const end = Math.min(meta.page * meta.pageSize, total);
+        document.getElementById("rangeText").textContent = `Showing ${start}-${end} of ${total} results`;
+        const addBtn = (label, p, disabled = false, active = false) => {
+          const b = document.createElement("button");
+          b.className = "btn";
+          b.textContent = label;
+          b.disabled = disabled;
+          if (active) b.style.borderColor = "var(--accent)";
+          b.onclick = () => search(p).catch(showError);
+          pages.appendChild(b);
+        };
+        addBtn("Prev", Math.max(1, meta.page - 1), meta.page <= 1);
+        for (let i = Math.max(1, meta.page - 2); i <= Math.min(meta.totalPages || 1, meta.page + 2); i += 1) {
+          addBtn(String(i), i, false, i === meta.page);
+        }
+        addBtn("Next", Math.min(meta.totalPages || 1, meta.page + 1), meta.page >= (meta.totalPages || 1));
+      }
+
+      function syntaxHighlightJson(obj) {
+        const json = JSON.stringify(obj, null, 2)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (m) => {
+          let cls = "json-number";
+          if (/^"/.test(m)) cls = /:$/.test(m) ? "json-key" : "json-string";
+          return `<span class="${cls}">${m}</span>`;
+        });
+      }
+
+      function openLogDetail(log) {
+        const detail = {
+          id: log.id, level: log.level, message: log.message, resourceId: log.resourceId,
+          timestamp: log.timestamp, traceId: log.traceId, spanId: log.spanId, commit: log.commit,
+          metadata: { parentResourceId: log.metadata && log.metadata.parentResourceId ? log.metadata.parentResourceId : null },
+          ingestedAt: log.ingestedAt
+        };
+        document.getElementById("logJson").innerHTML = syntaxHighlightJson(detail);
+        openModal("logModal");
+      }
+
+      async function loadStats() {
+        if (!authToken) return;
+        const res = await queryFetch("/logs/stats");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Stats failed");
+        const by = Object.fromEntries((data.byLevel || []).map((b) => [b.key, b.doc_count]));
+        const total = Object.values(by).reduce((a, b) => a + b, 0);
+        document.getElementById("totalLogs").textContent = total;
+        document.getElementById("errorCount").textContent = by.error || 0;
+        document.getElementById("warnCount").textContent = by.warn || 0;
+        document.getElementById("infoCount").textContent = by.info || 0;
+        document.getElementById("debugCount").textContent = by.debug || 0;
+        document.getElementById("topTotal").textContent = total;
+        const over = data.overTime || [];
+        const last = over.slice(-2);
+        const minRate = last.length ? Math.round((last.reduce((s, v) => s + (v.doc_count || 0), 0) / last.length) * 60) : 0;
+        document.getElementById("topRate").textContent = minRate;
+      }
+
+      function clearFilters() {
+        ["q","messageFilter","level","resourceId","traceId","spanId","commit","parentResourceId","timestampFrom","timestampTo"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        document.getElementById("regexMode").checked = false;
+        if (authToken) search(1).catch(showError);
+      }
+
+      function openModal(id) { document.getElementById(id).style.display = "flex"; }
+      function closeModal(id) { document.getElementById(id).style.display = "none"; }
+      function showError(err) { console.error(err); }
+
+      async function bootstrapQueryInterface() {
+        await loadStats();
+        await search(1);
+        startStatsPolling();
+      }
+
+      async function init() {
+        try {
+          if (authToken) {
+            const me = await fetch("/auth/me", { headers: withAuth() });
+            if (me.ok) {
+              const user = await me.json();
+              renderAuthUI(user.username, user.role);
+              await bootstrapQueryInterface();
+            } else {
+              logout();
+            }
+          } else {
+            renderAuthUI();
+            resetQueryViews();
+          }
+        } catch (err) {
+          showError(err);
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        init();
+        document.getElementById("searchBtn").onclick = () => search(1).catch(showError);
+        document.getElementById("clearBtn").onclick = clearFilters;
+        document.getElementById("closeLogModal").onclick = () => closeModal("logModal");
+        document.getElementById("loginBtn").onclick = async () => {
+          const u = document.getElementById("loginUser").value.trim();
+          const p = document.getElementById("loginPass").value;
+          document.getElementById("loginErr").textContent = "";
+          try {
+            await login(u, p);
+            closeModal("loginModal");
+            await bootstrapQueryInterface();
+          } catch (err) {
+            document.getElementById("loginErr").textContent = err.message;
+          }
+        };
+        document.getElementById("closeUploadModal").onclick = () => closeModal("uploadModal");
+        document.getElementById("uploadSubmitBtn").onclick = () =>
+          uploadLogsFromFile().catch((err) => {
+            document.getElementById("uploadStatus").style.color = "var(--error)";
+            document.getElementById("uploadStatus").textContent = err.message || String(err);
+          });
+        document.getElementById("menuBtn").onclick = () => {
+          document.getElementById("sidebar").classList.toggle("open");
+        };
+        document.getElementById("q").addEventListener(
+          "input",
+          debounce(() => {
+            if (authToken) search(1).catch(showError);
+          }, 400)
+        );
+        document.querySelectorAll("[data-sort]").forEach((btn) => {
+          btn.onclick = () => {
+            const key = btn.dataset.sort;
+            if (currentSortField === key) currentSortOrder = currentSortOrder === "asc" ? "desc" : "asc";
+            else { currentSortField = key; currentSortOrder = "asc"; }
+            search(1).catch(showError);
+          };
+        });
+        window.onclick = (e) => {
+          if (e.target.id === "logModal") closeModal("logModal");
+          if (e.target.id === "loginModal") closeModal("loginModal");
+          if (e.target.id === "uploadModal") closeModal("uploadModal");
+        };
+      });
+    </script>
+  </body>
+  </html>

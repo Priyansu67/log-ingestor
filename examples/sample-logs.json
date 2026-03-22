@@ -1,0 +1,50 @@
+[
+  {
+    "level": "info",
+    "message": "Application started successfully",
+    "resourceId": "api-server-01",
+    "timestamp": "2025-03-20T10:00:00.000Z",
+    "traceId": "trace-001-aaaa",
+    "spanId": "span-001",
+    "commit": "a1b2c3d",
+    "metadata": { "parentResourceId": "cluster-east" }
+  },
+  {
+    "level": "warn",
+    "message": "Cache miss for user session; falling back to database",
+    "resourceId": "api-server-01",
+    "timestamp": "2025-03-20T10:00:15.500Z",
+    "traceId": "trace-002-bbbb",
+    "spanId": "span-002",
+    "commit": "a1b2c3d",
+    "metadata": {}
+  },
+  {
+    "level": "error",
+    "message": "Failed to connect to primary database: connection timeout",
+    "resourceId": "worker-07",
+    "timestamp": "2025-03-20T10:01:00.000Z",
+    "traceId": "trace-003-cccc",
+    "spanId": "span-003",
+    "commit": "e4f5g6h",
+    "metadata": { "parentResourceId": "db-pool-primary" }
+  },
+  {
+    "level": "debug",
+    "message": "Query executed in 12ms: SELECT * FROM orders WHERE status = ?",
+    "resourceId": "api-server-02",
+    "timestamp": "2025-03-20T10:02:30.250Z",
+    "traceId": "trace-004-dddd",
+    "spanId": "span-004",
+    "commit": "a1b2c3d"
+  },
+  {
+    "level": "fatal",
+    "message": "Out of memory; process terminating",
+    "resourceId": "batch-job-99",
+    "timestamp": "2025-03-20T10:05:00.000Z",
+    "traceId": "trace-005-eeee",
+    "spanId": "span-005",
+    "commit": "e4f5g6h"
+  }
+]
